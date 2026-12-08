@@ -49,7 +49,7 @@ constexpr float HUM_CRITICAL_MIN = 30.0;
 constexpr float HUM_CRITICAL_MAX = 70.0;
 
 // Firmware
-constexpr char FIRMWARE_VERSION[] = "v0.2.0";
+constexpr char FIRMWARE_VERSION[] = "v0.3.0";
 
 constexpr char WIFI_AP_SSID[] = "Microclimate-Setup";
 constexpr char WIFI_AP_PASSWORD[] = "microclimate123";
@@ -72,3 +72,13 @@ constexpr uint8_t WIFI_CUSTOM_MAC[6] = {
 constexpr char WIFI_NVS_NAMESPACE[] = "network";
 constexpr char WIFI_NVS_SSID_KEY[] = "ssid";
 constexpr char WIFI_NVS_PASSWORD_KEY[] = "password";
+
+// ==================================================
+// CLOUD CONFIGURATION
+// ==================================================
+
+constexpr char CLOUD_DEVICE_ID[] = "ESP32-01";
+
+constexpr uint32_t CLOUD_SEND_INTERVAL = 60000;
+
+constexpr uint32_t CLOUD_REQUEST_TIMEOUT = 10000;
