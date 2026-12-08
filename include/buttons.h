@@ -6,3 +6,4 @@
 
 void initializeButton();
 void handleButton();
+bool areButtonsSuppressed();
