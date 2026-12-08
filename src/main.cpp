@@ -1,3 +1,4 @@
+
 #include <Arduino.h>
 #include <Wire.h>
 
@@ -9,6 +10,7 @@
 #include "alarm.h"
 #include "network_manager.h"
 #include "web_portal.h"
+#include "cloud.h"
 
 // ==================================================
 // MEASUREMENT TIMING
@@ -70,6 +72,9 @@ void setup() {
 
     // Start web portal if setup mode is active
     updateWebPortal();
+
+    // Initialize cloud module
+    initializeCloud();
 }
 
 // ==================================================
@@ -105,4 +110,7 @@ void loop() {
 
         updateDisplay();
     }
+
+    // Update cloud transmission
+    updateCloud();
 }
