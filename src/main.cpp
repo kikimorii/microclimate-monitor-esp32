@@ -7,9 +7,11 @@
 #include "display.h"
 #include "buttons.h"
 #include "alarm.h"
+#include "network_manager.h"
+#include "web_portal.h"
 
 // ==================================================
-// DEVICE STATE
+// MEASUREMENT TIMING
 // ==================================================
 
 static uint32_t lastMeasurement = 0;
@@ -21,7 +23,7 @@ static uint32_t lastMeasurement = 0;
 void setup() {
     Serial.begin(115200);
 
-    // Initialize hardware modules
+    // Initialize hardware
     initializeClimate();
     initializeButton();
     initializeAlarm();
@@ -29,11 +31,9 @@ void setup() {
     // Initialize I2C
     Wire.begin(SDA_PIN, SCL_PIN);
 
-    // Initialize OLED
+    // Initialize OLED display
     if (!initializeDisplay()) {
-        Serial.println(
-            "OLED initialization failed"
-        );
+        Serial.println("OLED initialization failed");
 
         setColor(true, false, true);
 
@@ -42,26 +42,34 @@ void setup() {
         }
     }
 
+    // Display startup screen
     drawStartupScreen();
 
-    // Initialize sensor
+    // Initialize climate sensor
     initializeSensor();
 
+    // Print firmware information
     Serial.println("==========================");
     Serial.println("Microclimate Monitor");
     Serial.println(FIRMWARE_VERSION);
     Serial.println("==========================");
 
-    // Startup screen duration
     delay(1000);
 
-    // First measurement
+    // Perform initial measurement
     readSensor();
     updateBuzzer();
 
     lastMeasurement = millis();
 
     updateDisplay();
+
+    // Initialize network modules
+    initializeNetwork();
+    initializeWebPortal();
+
+    // Start web portal if setup mode is active
+    updateWebPortal();
 }
 
 // ==================================================
@@ -69,25 +77,32 @@ void setup() {
 // ==================================================
 
 void loop() {
-    // Process user input
+    // Handle user input
     handleButton();
 
-    // Process alarm
+    // Handle alarm and melody
     handleAlarm();
 
+    // Update network connection
+    updateNetwork();
+
+    // Process web portal requests
+    updateWebPortal();
+
+    // Get current time
     uint32_t now = millis();
 
-    // Update display notification
+    // Update display notifications
     updateDisplayNotification(now);
 
-    // Periodic measurements
-    if (
-        now - lastMeasurement >= MEASUREMENT_INTERVAL
-    ) {
+    // Perform periodic measurements
+    if (now - lastMeasurement >= MEASUREMENT_INTERVAL) {
         lastMeasurement = now;
 
         readSensor();
+
         updateBuzzer();
+
         updateDisplay();
     }
 }

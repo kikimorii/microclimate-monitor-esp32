@@ -9,6 +9,7 @@
 #include "sensor.h"
 #include "measurements.h"
 #include "climate.h"
+#include "network_manager.h"
 
 // ==================================================
 // DISPLAY DEVICE
@@ -171,8 +172,42 @@ void drawCardValue(
 // PAGE 1: MAIN DASHBOARD
 // ==================================================
 
+static void drawWiFiIndicator() {
+    constexpr int x = 119;
+    constexpr uint16_t color = SSD1306_BLACK;
+    NetworkState state = getNetworkState();
+
+    if (state == NetworkState::Connecting && (millis() / 500) % 2) {
+        return;
+    }
+
+    if (isAccessPointActive() && !isNetworkConnected() &&
+        state != NetworkState::Connecting && state != NetworkState::Error) {
+        display.setTextColor(color);
+        display.setTextSize(1);
+        display.setCursor(115, 2);
+        display.print("AP");
+        display.setTextColor(SSD1306_WHITE);
+        return;
+    }
+
+    display.drawLine(x - 6, 4, x - 3, 1, color);
+    display.drawFastHLine(x - 3, 1, 7, color);
+    display.drawLine(x + 3, 1, x + 6, 4, color);
+    display.drawLine(x - 4, 6, x - 2, 4, color);
+    display.drawFastHLine(x - 2, 4, 5, color);
+    display.drawLine(x + 2, 4, x + 4, 6, color);
+    display.drawPixel(x, 8, color);
+
+    if (!isNetworkConnected() && state != NetworkState::Connecting) {
+        display.drawLine(x - 6, 0, x + 5, 10, SSD1306_WHITE);
+        display.drawLine(x - 5, 0, x + 6, 10, color);
+    }
+}
+
 void drawDashboard() {
     drawHeader("MICROCLIMATE");
+    drawWiFiIndicator();
 
     // Temperature card
     display.drawRoundRect(
@@ -539,16 +574,33 @@ void drawDeviceInfoPage() {
 
     display.setTextSize(1);
 
-    display.setCursor(2, 15);
-    display.print("FW: ");
+    display.setCursor(2, 12);
+    display.print("FW:");
     display.print(FIRMWARE_VERSION);
+    display.print(" SHT:");
+    display.print(sensorOK ? "OK" : "ERR");
 
-    display.setCursor(2, 25);
-    display.print("SHT41: ");
-    display.print(sensorOK ? "OK" : "ERROR");
+    display.setCursor(2, 20);
+    display.print("WiFi:");
+    display.print(getNetworkStatus());
 
-    display.setCursor(2, 35);
-    display.print("SAMPLE: ");
+    display.setCursor(2, 28);
+    display.print("IP:");
+    display.print(isNetworkConnected() ? getNetworkIP() : getAccessPointIP());
+
+    display.setCursor(2, 36);
+    if (isNetworkConnected()) {
+        display.print("RSSI:");
+        display.print(getNetworkRSSI());
+        display.print(" dBm");
+    } else if (isAccessPointActive()) {
+        display.print(WIFI_AP_SSID);
+    } else {
+        display.print("No network");
+    }
+
+    display.setCursor(2, 44);
+    display.print("SAMPLE:");
     display.print(MEASUREMENT_INTERVAL / 1000);
     display.print(" SEC");
 
@@ -563,13 +615,13 @@ void drawDeviceInfoPage() {
     snprintf(
         uptimeBuffer,
         sizeof(uptimeBuffer),
-        "UP: %02lu:%02lu:%02lu",
+        "UP:%02lu:%02lu:%02lu",
         static_cast<unsigned long>(hours),
         static_cast<unsigned long>(minutes),
         static_cast<unsigned long>(seconds)
     );
 
-    display.setCursor(2, 45);
+    display.setCursor(2, 55);
     display.print(uptimeBuffer);
 }
 
@@ -672,6 +724,14 @@ void updateDisplayNotification(uint32_t now) {
     ) {
         resetMessageActive = false;
 
+        updateDisplay();
+    }
+
+    static uint32_t lastNetworkRefresh = 0;
+    if (displayEnabled && !resetMessageActive &&
+        (currentPage == 0 || currentPage == 5) &&
+        now - lastNetworkRefresh >= 500) {
+        lastNetworkRefresh = now;
         updateDisplay();
     }
 }

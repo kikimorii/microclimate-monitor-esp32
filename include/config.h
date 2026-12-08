@@ -49,4 +49,26 @@ constexpr float HUM_CRITICAL_MIN = 30.0;
 constexpr float HUM_CRITICAL_MAX = 70.0;
 
 // Firmware
-constexpr char FIRMWARE_VERSION[] = "v0.1.3";
+constexpr char FIRMWARE_VERSION[] = "v0.2.0";
+
+constexpr char WIFI_AP_SSID[] = "Microclimate-Setup";
+constexpr char WIFI_AP_PASSWORD[] = "microclimate123";
+
+constexpr uint32_t WIFI_CONNECTION_TIMEOUT = 30000;
+constexpr uint32_t WIFI_RECONNECT_INTERVAL = 15000;
+
+// ==================================================
+// CUSTOM MAC ADDRESS
+// ==================================================
+
+constexpr uint8_t WIFI_CUSTOM_MAC[6] = {
+    0x02, 0x4D, 0x43, 0x4C, 0x00, 0x01
+};
+
+// ==================================================
+// NETWORK STORAGE
+// ==================================================
+
+constexpr char WIFI_NVS_NAMESPACE[] = "network";
+constexpr char WIFI_NVS_SSID_KEY[] = "ssid";
+constexpr char WIFI_NVS_PASSWORD_KEY[] = "password";

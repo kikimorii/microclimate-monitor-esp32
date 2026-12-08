@@ -4,6 +4,7 @@
 #include "buttons.h"
 #include "display.h"
 #include "measurements.h"
+#include "network_manager.h"
 
 // ==================================================
 // BUTTON STATE
@@ -18,6 +19,60 @@ static uint32_t pressStartTime = 0;
 static uint32_t lastReleaseTime = 0;
 
 static uint8_t clickCount = 0;
+
+constexpr uint32_t WIFI_SETUP_HOLD_TIME = 5000;
+static bool comboActive = false, comboHandled = false;
+static bool comboHolding = false, comboReleasing = false;
+static bool suppressButtons = false;
+static uint32_t comboStart = 0, comboReleaseStart = 0;
+
+bool areButtonsSuppressed() { return suppressButtons; }
+
+static bool handleSetupCombo(uint32_t now, bool mainRaw) {
+    bool alarmRaw = digitalRead(ALARM_BUTTON_PIN);
+    bool bothPressed = mainRaw == LOW && alarmRaw == LOW;
+    if (!comboActive && bothPressed) {
+        comboActive = true;
+        comboHandled = comboHolding = comboReleasing = false;
+    }
+    suppressButtons = comboActive;
+    if (!comboActive) return false;
+
+    // Cancel individual actions until both buttons are released.
+    clickCount = 0;
+    lastRawState = stableState = HIGH;
+    longPressHandled = false;
+    lastDebounceTime = now;
+    if (bothPressed) {
+        if (!comboHolding) {
+            comboHolding = true;
+            comboStart = now;
+        }
+        if (!comboHandled && now - comboStart >= WIFI_SETUP_HOLD_TIME) {
+            comboHandled = true;
+            Serial.println("[NET] Manual Wi-Fi setup requested");
+            if (startAccessPoint()) {
+                disconnectNetwork();
+                Serial.println("[NET] Manual Wi-Fi setup active");
+            } else {
+                Serial.println("[NET] Manual Wi-Fi setup failed");
+            }
+        }
+    } else {
+        comboHolding = false;
+    }
+    if (mainRaw == HIGH && alarmRaw == HIGH) {
+        if (!comboReleasing) {
+            comboReleasing = true;
+            comboReleaseStart = now;
+        } else if (now - comboReleaseStart >= DEBOUNCE_TIME) {
+            comboActive = false;
+        }
+    } else {
+        comboReleasing = false;
+    }
+    return true;
+}
 
 // ==================================================
 // BUTTON INITIALIZATION
@@ -81,6 +136,8 @@ void handleButton() {
     uint32_t now = millis();
 
     bool rawState = digitalRead(BUTTON_PIN);
+
+    if (handleSetupCombo(now, rawState)) return;
 
     // Debounce
     if (rawState != lastRawState) {

@@ -2,6 +2,7 @@
 
 #include "config.h"
 #include "alarm.h"
+#include "buttons.h"
 #include "sensor.h"
 #include "climate.h"
 #include "melody.h"
@@ -17,6 +18,7 @@ static bool alarmLastRawState = HIGH;
 static bool alarmStableState = HIGH;
 
 static uint32_t alarmLastDebounceTime = 0;
+static bool alarmPressPending = false;
 
 // ==================================================
 // ALARM INITIALIZATION
@@ -45,6 +47,7 @@ void updateBuzzer() {
         strcmp(getClimateStatus(), "CRITICAL") == 0;
 
     if (!isCritical) {
+        alarmPressPending = false;
         if (wasCritical) {
             stopMelody();
             Serial.println("Critical climate alarm cleared");
@@ -53,6 +56,7 @@ void updateBuzzer() {
         alarmAcknowledged = false;
 
     } else if (!wasCritical) {
+        alarmPressPending = false;
         alarmAcknowledged = false;
 
         startMelody(BUZZER_PIN);
@@ -71,6 +75,12 @@ static void handleAlarmButton() {
     uint32_t now = millis();
 
     bool rawState = digitalRead(ALARM_BUTTON_PIN);
+    if (areButtonsSuppressed()) {
+        alarmPressPending = false;
+        alarmLastRawState = alarmStableState = HIGH;
+        alarmLastDebounceTime = now;
+        return;
+    }
 
     if (rawState != alarmLastRawState) {
         alarmLastRawState = rawState;
@@ -83,11 +93,13 @@ static void handleAlarmButton() {
     ) {
         alarmStableState = rawState;
 
-        if (
-            alarmStableState == LOW &&
-            wasCritical &&
-            !alarmAcknowledged
-        ) {
+        if (alarmStableState == LOW) {
+            alarmPressPending = wasCritical && !alarmAcknowledged;
+            return;
+        }
+        bool acknowledge = alarmPressPending;
+        alarmPressPending = false;
+        if (acknowledge && wasCritical && !alarmAcknowledged) {
             alarmAcknowledged = true;
 
             stopMelody();
