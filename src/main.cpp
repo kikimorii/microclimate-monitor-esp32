@@ -1,4 +1,3 @@
-
 #include <Arduino.h>
 #include <Wire.h>
 
@@ -11,6 +10,7 @@
 #include "network_manager.h"
 #include "web_portal.h"
 #include "cloud.h"
+#include "events.h"
 
 // ==================================================
 // MEASUREMENT TIMING
@@ -24,6 +24,13 @@ static uint32_t lastMeasurement = 0;
 
 void setup() {
     Serial.begin(115200);
+
+    // Initialize event module
+    if (initializeEvents()) {
+        registerEvent(EventType::DEVICE_STARTED);
+    } else {
+        Serial.println("[EVENTS] Initialization failed");
+    }
 
     // Initialize hardware
     initializeClimate();

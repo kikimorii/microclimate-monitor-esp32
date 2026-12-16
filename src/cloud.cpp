@@ -18,6 +18,8 @@
 #include "network_manager.h"
 #include "sensor.h"
 #include "climate.h"
+#include "events.h"
+#include <esp_timer.h>
 
 // ==================================================
 // CLOUD MEASUREMENT
@@ -46,7 +48,7 @@ static uint32_t lastCloudSend = 0;
 // ==================================================
 
 static bool isTimeSynchronized() {
-    return time(nullptr) >= 1704067200;
+    return time(nullptr) >= MIN_VALID_TIMESTAMP;
 }
 
 // ==================================================
@@ -69,12 +71,22 @@ static bool processResponse(const String& response) {
         return false;
     }
 
+    const char* message =
+        document["message"] | "Unknown server response";
+
     if (!document["success"].as<bool>()) {
-        Serial.println("[CLOUD] Measurement rejected");
+        Serial.printf(
+            "[CLOUD] Request rejected: %s\n",
+            message
+        );
+
         return false;
     }
 
-    Serial.println("[CLOUD] Measurement saved");
+    Serial.printf(
+        "[CLOUD] %s\n",
+        message
+    );
 
     return true;
 }
@@ -124,12 +136,10 @@ static bool followRedirect(const String& url) {
 }
 
 // ==================================================
-// MEASUREMENT TRANSMISSION
+// JSON TRANSMISSION
 // ==================================================
 
-static bool sendMeasurement(
-    const CloudMeasurement& measurement
-) {
+static bool sendJson(const String& payload) {
     if (WiFi.status() != WL_CONNECTED) {
         Serial.println("[CLOUD] Wi-Fi unavailable");
         return false;
@@ -146,17 +156,6 @@ static bool sendMeasurement(
         Serial.println("[CLOUD] Invalid API URL");
         return false;
     }
-
-    JsonDocument document;
-
-    document["apiKey"] = CLOUD_API_KEY;
-    document["deviceId"] = CLOUD_DEVICE_ID;
-    document["temperature"] = measurement.temperature;
-    document["humidity"] = measurement.humidity;
-    document["status"] = measurement.status;
-
-    String payload;
-    serializeJson(document, payload);
 
     WiFiClientSecure client;
     client.setCACert(CLOUD_ROOT_CA);
@@ -186,8 +185,6 @@ static bool sendMeasurement(
         "Content-Type",
         "application/json"
     );
-
-    Serial.println("[CLOUD] Sending measurement");
 
     int httpCode = http.POST(payload);
 
@@ -221,18 +218,144 @@ static bool sendMeasurement(
 }
 
 // ==================================================
+// MEASUREMENT TRANSMISSION
+// ==================================================
+
+static bool sendMeasurement(
+    const CloudMeasurement& measurement
+) {
+    JsonDocument document;
+
+    document["apiKey"] = CLOUD_API_KEY;
+    document["type"] = "measurement";
+    document["deviceId"] = CLOUD_DEVICE_ID;
+    document["temperature"] = measurement.temperature;
+    document["humidity"] = measurement.humidity;
+    document["status"] = measurement.status;
+
+    String payload;
+    serializeJson(document, payload);
+
+    Serial.println("[CLOUD] Sending measurement");
+
+    return sendJson(payload);
+}
+
+// ==================================================
+// EVENT TIMESTAMP
+// ==================================================
+
+static int64_t resolveEventTimestamp(
+    const DeviceEvent& event
+) {
+    if (event.timestamp >= MIN_VALID_TIMESTAMP) {
+        return event.timestamp;
+    }
+
+    if (!isTimeSynchronized()) {
+        return 0;
+    }
+
+    int64_t currentTimestamp =
+        static_cast<int64_t>(time(nullptr));
+
+    int64_t currentUptimeUs = esp_timer_get_time();
+
+    if (currentUptimeUs < event.uptimeUs) {
+        return 0;
+    }
+
+    int64_t elapsedSeconds =
+        (currentUptimeUs - event.uptimeUs) / 1000000LL;
+
+    int64_t eventTimestamp =
+        currentTimestamp - elapsedSeconds;
+
+    if (eventTimestamp < MIN_VALID_TIMESTAMP) {
+        return 0;
+    }
+
+    return eventTimestamp;
+}
+
+// ==================================================
+// EVENT TRANSMISSION
+// ==================================================
+
+static bool sendEvent(const DeviceEvent& event) {
+    JsonDocument document;
+
+    document["apiKey"] = CLOUD_API_KEY;
+    document["type"] = "event";
+    document["deviceId"] = CLOUD_DEVICE_ID;
+
+    document["eventType"] =
+        getEventTypeName(event.type);
+
+    document["severity"] =
+        getEventSeverity(event.type);
+
+    document["description"] =
+        getEventDescription(event.type);
+
+    // Resolve event timestamp
+    int64_t timestamp = resolveEventTimestamp(event);
+
+    if (timestamp >= MIN_VALID_TIMESTAMP) {
+        time_t eventTime = static_cast<time_t>(timestamp);
+
+        struct tm timeInfo {};
+
+        if (gmtime_r(&eventTime, &timeInfo) != nullptr) {
+            char timestampBuffer[25];
+
+            if (strftime(
+                timestampBuffer,
+                sizeof(timestampBuffer),
+                "%Y-%m-%dT%H:%M:%SZ",
+                &timeInfo
+            ) > 0) {
+                document["timestamp"] = timestampBuffer;
+            }
+        }
+    }
+
+    // Include climate measurements if available
+    if (event.hasMeasurement) {
+        document["temperature"] = event.temperature;
+        document["humidity"] = event.humidity;
+        document["status"] = event.status;
+    }
+
+    String payload;
+    serializeJson(document, payload);
+
+    Serial.printf(
+        "[CLOUD] Sending event: %s\n",
+        getEventTypeName(event.type)
+    );
+
+    return sendJson(payload);
+}
+
+// ==================================================
 // FREERTOS TASK
 // ==================================================
 
 static void cloudTask(void* parameter) {
     CloudMeasurement measurement;
+    DeviceEvent event;
+
+    uint32_t lastEventAttempt = 0;
+    bool eventRetryPending = false;
 
     while (true) {
+        // Process pending measurements
         if (
             xQueueReceive(
                 cloudQueue,
                 &measurement,
-                portMAX_DELAY
+                pdMS_TO_TICKS(100)
             ) == pdTRUE
         ) {
             if (!sendMeasurement(measurement)) {
@@ -240,6 +363,55 @@ static void cloudTask(void* parameter) {
                     "[CLOUD] Transmission failed"
                 );
             }
+        }
+
+        // Check network availability
+        if (WiFi.status() != WL_CONNECTED) {
+            continue;
+        }
+
+        // Wait for time synchronization
+        if (!isTimeSynchronized()) {
+            continue;
+        }
+
+        // Check pending events
+        if (!peekEvent(event)) {
+            eventRetryPending = false;
+            continue;
+        }
+
+        uint32_t now = millis();
+
+        // Wait before retrying failed transmission
+        if (
+            eventRetryPending &&
+            now - lastEventAttempt < EVENT_RETRY_INTERVAL
+        ) {
+            continue;
+        }
+
+        // Send the oldest pending event
+        if (sendEvent(event)) {
+            removeEvent();
+
+            eventRetryPending = false;
+
+            Serial.printf(
+                "[EVENTS] Delivered: %s. Pending: %u\n",
+                getEventTypeName(event.type),
+                getPendingEventCount()
+            );
+
+        } else {
+            lastEventAttempt = millis();
+            eventRetryPending = true;
+
+            Serial.printf(
+                "[EVENTS] Delivery failed: %s. Retry in %lu ms\n",
+                getEventTypeName(event.type),
+                EVENT_RETRY_INTERVAL
+            );
         }
     }
 }

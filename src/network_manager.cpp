@@ -5,6 +5,7 @@
 
 #include "config.h"
 #include "network_manager.h"
+#include "events.h"
 
 // ==================================================
 // NETWORK STATE
@@ -198,6 +199,9 @@ static bool beginConnection(
     }
 
     apShutdownPending = false;
+    if (networkState == NetworkState::Connected) {
+        registerEvent(EventType::WIFI_DISCONNECTED, true);
+    }
     WiFi.disconnect(false, false);
 
     pendingSSID = ssid;
@@ -244,6 +248,9 @@ void disconnectNetwork() {
     saveOnConnect = false;
 
     apShutdownPending = false;
+    if (networkState == NetworkState::Connected) {
+        registerEvent(EventType::WIFI_DISCONNECTED, true);
+    }
     WiFi.disconnect(false, false);
 
     pendingSSID = "";
@@ -397,6 +404,7 @@ static void handleConnectionSuccess() {
     pendingPassword = "";
 
     Serial.println("[NET] Wi-Fi connected");
+    registerEvent(EventType::WIFI_CONNECTED, true);
 
     String staMac = WiFi.macAddress();
     Serial.print("[NET] Connected STA MAC: ");
@@ -503,6 +511,7 @@ void updateNetwork() {
             apAttempted = false;
 
             Serial.println("[NET] Connection lost");
+            registerEvent(EventType::WIFI_DISCONNECTED, true);
         } else if (apShutdownPending && accessPointActive &&
                    now - apShutdownStart >= AP_SHUTDOWN_DELAY) {
             stopAccessPoint();
