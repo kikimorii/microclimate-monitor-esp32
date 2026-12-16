@@ -6,6 +6,7 @@
 #include "sensor.h"
 #include "climate.h"
 #include "melody.h"
+#include "events.h"
 
 // ==================================================
 // ALARM STATE
@@ -48,9 +49,16 @@ void updateBuzzer() {
 
     if (!isCritical) {
         alarmPressPending = false;
+
         if (wasCritical) {
             stopMelody();
+
             Serial.println("Critical climate alarm cleared");
+
+            registerEvent(
+                EventType::ALARM_CLEARED,
+                true
+            );
         }
 
         alarmAcknowledged = false;
@@ -62,6 +70,11 @@ void updateBuzzer() {
         startMelody(BUZZER_PIN);
 
         Serial.println("Critical climate alarm");
+
+        registerEvent(
+            EventType::CRITICAL_ALARM,
+            true
+        );
     }
 
     wasCritical = isCritical;
@@ -75,6 +88,7 @@ static void handleAlarmButton() {
     uint32_t now = millis();
 
     bool rawState = digitalRead(ALARM_BUTTON_PIN);
+
     if (areButtonsSuppressed()) {
         alarmPressPending = false;
         alarmLastRawState = alarmStableState = HIGH;
@@ -97,8 +111,10 @@ static void handleAlarmButton() {
             alarmPressPending = wasCritical && !alarmAcknowledged;
             return;
         }
+
         bool acknowledge = alarmPressPending;
         alarmPressPending = false;
+
         if (acknowledge && wasCritical && !alarmAcknowledged) {
             alarmAcknowledged = true;
 
@@ -106,6 +122,11 @@ static void handleAlarmButton() {
 
             Serial.println(
                 "Critical climate alarm acknowledged"
+            );
+
+            registerEvent(
+                EventType::ALARM_ACKNOWLEDGED,
+                true
             );
         }
     }

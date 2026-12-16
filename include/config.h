@@ -49,7 +49,7 @@ constexpr float HUM_CRITICAL_MIN = 30.0;
 constexpr float HUM_CRITICAL_MAX = 70.0;
 
 // Firmware
-constexpr char FIRMWARE_VERSION[] = "v0.3.0";
+constexpr char FIRMWARE_VERSION[] = "v0.4.0";
 
 constexpr char WIFI_AP_SSID[] = "Microclimate-Setup";
 constexpr char WIFI_AP_PASSWORD[] = "microclimate123";
@@ -82,3 +82,8 @@ constexpr char CLOUD_DEVICE_ID[] = "ESP32-01";
 constexpr uint32_t CLOUD_SEND_INTERVAL = 60000;
 
 constexpr uint32_t CLOUD_REQUEST_TIMEOUT = 10000;
+
+// Events
+constexpr uint16_t EVENT_QUEUE_SIZE = 64;
+constexpr unsigned long EVENT_RETRY_INTERVAL = 10000;
+constexpr int64_t MIN_VALID_TIMESTAMP = 1767225600LL;

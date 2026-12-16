@@ -5,6 +5,7 @@
 #include "sensor.h"
 #include "measurements.h"
 #include "climate.h"
+#include "events.h"
 
 // ==================================================
 // SENSOR DEVICE
@@ -20,7 +21,39 @@ float temperature = 0.0;
 float humidity = 0.0;
 
 static bool sensorInitialized = false;
+static bool sensorErrorActive = false;
+
 bool sensorOK = false;
+
+// ==================================================
+// SENSOR ERROR HANDLING
+// ==================================================
+
+static void handleSensorError() {
+    sensorOK = false;
+
+    if (!sensorErrorActive) {
+        sensorErrorActive = true;
+
+        registerEvent(
+            EventType::SENSOR_ERROR,
+            false
+        );
+    }
+}
+
+static void handleSensorRecovery() {
+    if (sensorErrorActive) {
+        sensorErrorActive = false;
+
+        Serial.println("[SENSOR] Operation restored");
+
+        registerEvent(
+            EventType::SENSOR_RECOVERED,
+            true
+        );
+    }
+}
 
 // ==================================================
 // SENSOR FUNCTIONS
@@ -30,8 +63,10 @@ bool initializeSensor() {
     sensorInitialized = sht4.begin();
 
     if (!sensorInitialized) {
-        sensorOK = false;
         Serial.println("SHT41 not found");
+
+        handleSensorError();
+
         return false;
     }
 
@@ -47,7 +82,6 @@ bool readSensor() {
     // Retry initialization if the sensor is unavailable
     if (!sensorInitialized) {
         if (!initializeSensor()) {
-            sensorOK = false;
             updateClimateLED();
             return false;
         }
@@ -60,10 +94,11 @@ bool readSensor() {
         &humidityEvent,
         &temperatureEvent
     )) {
-        sensorOK = false;
         sensorInitialized = false;
 
         Serial.println("Measurement error");
+
+        handleSensorError();
 
         updateClimateLED();
         return false;
@@ -84,9 +119,9 @@ bool readSensor() {
         newHumidity < 0.0 ||
         newHumidity > 100.0
     ) {
-        sensorOK = false;
-
         Serial.println("Invalid sensor data");
+
+        handleSensorError();
 
         updateClimateLED();
         return false;
@@ -96,6 +131,9 @@ bool readSensor() {
     humidity = newHumidity;
 
     sensorOK = true;
+
+    // Register recovery after a valid measurement
+    handleSensorRecovery();
 
     // Update statistics
     temperatureStats.add(temperature);
