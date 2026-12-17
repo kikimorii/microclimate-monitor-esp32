@@ -4,6 +4,7 @@
 #include "config.h"
 #include "climate.h"
 #include "sensor.h"
+#include "scd41.h"
 #include "display.h"
 #include "buttons.h"
 #include "alarm.h"
@@ -54,8 +55,11 @@ void setup() {
     // Display startup screen
     drawStartupScreen();
 
-    // Initialize climate sensor
+    // Initialize temperature and humidity sensor
     initializeSensor();
+
+    // Initialize CO2 sensor
+    initializeSCD41();
 
     // Print firmware information
     Serial.println("==========================");
@@ -100,6 +104,20 @@ void loop() {
 
     // Process web portal requests
     updateWebPortal();
+
+    // Update CO2 sensor
+    bool previousCO2SensorOK = co2SensorOK;
+    bool newCO2Measurement = updateSCD41();
+
+    // Update climate state when CO2 data changes
+    if (
+        newCO2Measurement ||
+        previousCO2SensorOK != co2SensorOK
+    ) {
+        updateClimateLED();
+        updateBuzzer();
+        updateDisplay();
+    }
 
     // Get current time
     uint32_t now = millis();

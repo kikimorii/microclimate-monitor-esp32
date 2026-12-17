@@ -8,6 +8,7 @@
 
 #include "events.h"
 #include "sensor.h"
+#include "scd41.h"
 #include "climate.h"
 #include "config.h"
 
@@ -77,6 +78,12 @@ const char* getEventTypeName(EventType type) {
         case EventType::SENSOR_RECOVERED:
             return "SENSOR_RECOVERED";
 
+        case EventType::SCD41_ERROR:
+            return "SCD41_ERROR";
+
+        case EventType::SCD41_RECOVERED:
+            return "SCD41_RECOVERED";
+
         default:
             return "UNKNOWN_EVENT";
     }
@@ -91,6 +98,7 @@ const char* getEventSeverity(EventType type) {
             return "CRITICAL";
 
         case EventType::SENSOR_ERROR:
+        case EventType::SCD41_ERROR:
             return "ERROR";
 
         default:
@@ -119,10 +127,16 @@ const char* getEventDescription(EventType type) {
             return "Critical climate deviation cleared";
 
         case EventType::SENSOR_ERROR:
-            return "Sensor measurement error";
+            return "SHT41 measurement error";
 
         case EventType::SENSOR_RECOVERED:
-            return "Sensor operation restored";
+            return "SHT41 operation restored";
+
+        case EventType::SCD41_ERROR:
+            return "SCD41 measurement error";
+
+        case EventType::SCD41_RECOVERED:
+            return "SCD41 operation restored";
 
         default:
             return "Unknown event";
@@ -155,6 +169,7 @@ bool registerEvent(
             ? currentTime
             : 0;
 
+    // Validate SHT41 measurements
     event.hasMeasurement =
         includeMeasurement &&
         sensorOK &&
@@ -168,7 +183,22 @@ bool registerEvent(
     if (event.hasMeasurement) {
         event.temperature = temperature;
         event.humidity = humidity;
+    }
 
+    // Validate SCD41 measurement independently
+    event.hasCO2 =
+        includeMeasurement &&
+        co2SensorOK &&
+        co2 > 0;
+
+    if (event.hasCO2) {
+        event.co2 = co2;
+    }
+
+    // Capture climate status independently
+    event.hasStatus = includeMeasurement;
+
+    if (event.hasStatus) {
         snprintf(
             event.status,
             sizeof(event.status),
@@ -177,6 +207,7 @@ bool registerEvent(
         );
     }
 
+    // Add event to the queue
     if (xQueueSend(eventQueue, &event, 0) != pdTRUE) {
         portENTER_CRITICAL(&eventMux);
         droppedEventCount++;

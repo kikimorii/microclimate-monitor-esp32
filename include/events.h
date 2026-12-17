@@ -14,7 +14,9 @@ enum class EventType : uint8_t {
     ALARM_ACKNOWLEDGED,
     ALARM_CLEARED,
     SENSOR_ERROR,
-    SENSOR_RECOVERED
+    SENSOR_RECOVERED,
+    SCD41_ERROR,
+    SCD41_RECOVERED
 };
 
 // ==================================================
@@ -28,9 +30,12 @@ struct DeviceEvent {
     int64_t uptimeUs;
 
     bool hasMeasurement;
+    bool hasCO2;
+    bool hasStatus;
 
     float temperature;
     float humidity;
+    uint16_t co2;
 
     char status[33];
 };

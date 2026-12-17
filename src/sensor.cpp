@@ -37,7 +37,7 @@ static void handleSensorError() {
 
         registerEvent(
             EventType::SENSOR_ERROR,
-            false
+            true
         );
     }
 }
