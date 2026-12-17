@@ -20,6 +20,7 @@ struct Statistics {
 
 extern Statistics temperatureStats;
 extern Statistics humidityStats;
+extern Statistics co2Stats;
 
 // ==================================================
 // MEASUREMENT HISTORY
@@ -37,8 +38,26 @@ extern uint16_t historyIndex;
 extern uint16_t historyCount;
 
 // ==================================================
+// CO2 MEASUREMENT HISTORY
+// ==================================================
+
+constexpr uint16_t CO2_HISTORY_SIZE =
+    HISTORY_DURATION / CO2_MEASUREMENT_INTERVAL + 1;
+
+struct CO2Measurement {
+    uint16_t co2;
+    uint32_t timestamp;
+};
+
+extern CO2Measurement co2History[CO2_HISTORY_SIZE];
+
+extern uint16_t co2HistoryIndex;
+extern uint16_t co2HistoryCount;
+
+// ==================================================
 // FUNCTIONS
 // ==================================================
 
 void addHistory();
+void addCO2History();
 void resetStatistics();

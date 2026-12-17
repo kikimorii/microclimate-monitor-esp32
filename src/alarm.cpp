@@ -4,6 +4,7 @@
 #include "alarm.h"
 #include "buttons.h"
 #include "sensor.h"
+#include "scd41.h"
 #include "climate.h"
 #include "melody.h"
 #include "events.h"
@@ -39,13 +40,15 @@ void initializeAlarm() {
 // ==================================================
 
 void updateBuzzer() {
-    // An invalid measurement does not clear an existing alarm.
-    if (!sensorOK) {
-        return;
-    }
+    const char* status = getClimateStatus();
 
     bool isCritical =
-        strcmp(getClimateStatus(), "CRITICAL") == 0;
+        strcmp(status, "CRITICAL") == 0;
+
+    // Invalid measurements must not clear an existing alarm.
+    if (!isCritical && (!sensorOK || !co2SensorOK)) {
+        return;
+    }
 
     if (!isCritical) {
         alarmPressPending = false;

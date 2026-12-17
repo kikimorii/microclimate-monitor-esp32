@@ -14,7 +14,7 @@ constexpr uint8_t SCL_PIN = 22;
 constexpr uint8_t SCREEN_WIDTH = 128;
 constexpr uint8_t SCREEN_HEIGHT = 64;
 constexpr uint8_t OLED_ADDRESS = 0x3C;
-constexpr uint8_t PAGE_COUNT = 6;
+constexpr uint8_t PAGE_COUNT = 8;
 
 // RGB LED
 constexpr uint8_t RED_PIN = 25;
@@ -49,7 +49,7 @@ constexpr float HUM_CRITICAL_MIN = 30.0;
 constexpr float HUM_CRITICAL_MAX = 70.0;
 
 // Firmware
-constexpr char FIRMWARE_VERSION[] = "v0.4.0";
+constexpr char FIRMWARE_VERSION[] = "v0.5.0";
 
 constexpr char WIFI_AP_SSID[] = "Microclimate-Setup";
 constexpr char WIFI_AP_PASSWORD[] = "microclimate123";
@@ -87,3 +87,15 @@ constexpr uint32_t CLOUD_REQUEST_TIMEOUT = 10000;
 constexpr uint16_t EVENT_QUEUE_SIZE = 64;
 constexpr unsigned long EVENT_RETRY_INTERVAL = 10000;
 constexpr int64_t MIN_VALID_TIMESTAMP = 1767225600LL;
+
+// SCD41 CO2 sensor
+constexpr uint8_t SCD41_ADDRESS = 0x62;
+constexpr unsigned long CO2_MEASUREMENT_INTERVAL = 5000;
+constexpr unsigned long CO2_POLL_INTERVAL = 1000;
+constexpr unsigned long CO2_RETRY_INTERVAL = 10000;
+constexpr unsigned long CO2_DATA_TIMEOUT = 15000;
+
+// CO2 thresholds
+constexpr uint16_t CO2_NORMAL_MAX = 1000;
+constexpr uint16_t CO2_CRITICAL_MAX = 1500;
+constexpr uint16_t CO2_HYSTERESIS = 50;

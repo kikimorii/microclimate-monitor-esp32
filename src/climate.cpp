@@ -1,6 +1,19 @@
 #include "climate.h"
 #include "config.h"
 #include "sensor.h"
+#include "scd41.h"
+
+// ==================================================
+// CO2 CLIMATE STATE
+// ==================================================
+
+enum class CO2State : uint8_t {
+    NORMAL,
+    ELEVATED,
+    CRITICAL
+};
+
+static CO2State co2State = CO2State::NORMAL;
 
 // ==================================================
 // CLIMATE INITIALIZATION
@@ -26,23 +39,86 @@ void setColor(bool red, bool green, bool blue) {
 }
 
 // ==================================================
+// CO2 ANALYSIS
+// ==================================================
+
+static void updateCO2State() {
+    if (!co2SensorOK) {
+        co2State = CO2State::NORMAL;
+        return;
+    }
+
+    // Critical concentration
+    if (co2 > CO2_CRITICAL_MAX) {
+        co2State = CO2State::CRITICAL;
+        return;
+    }
+
+    // Critical state hysteresis
+    if (
+        co2State == CO2State::CRITICAL &&
+        co2 > CO2_CRITICAL_MAX - CO2_HYSTERESIS
+    ) {
+        return;
+    }
+
+    // ELEVATED concentration
+    if (co2 > CO2_NORMAL_MAX) {
+        co2State = CO2State::ELEVATED;
+        return;
+    }
+
+    // ELEVATED state hysteresis
+    if (
+        co2State != CO2State::NORMAL &&
+        co2 > CO2_NORMAL_MAX - CO2_HYSTERESIS
+    ) {
+        co2State = CO2State::ELEVATED;
+        return;
+    }
+
+    co2State = CO2State::NORMAL;
+}
+
+// ==================================================
 // CLIMATE ANALYSIS
 // ==================================================
 
 const char* getClimateStatus() {
-    if (!sensorOK) {
-        return "ERROR";
-    }
+    updateCO2State();
 
+    // Check critical temperature and humidity
     if (
-        temperature < TEMP_CRITICAL_MIN ||
-        temperature > TEMP_CRITICAL_MAX ||
-        humidity < HUM_CRITICAL_MIN ||
-        humidity > HUM_CRITICAL_MAX
+        sensorOK &&
+        (
+            temperature < TEMP_CRITICAL_MIN ||
+            temperature > TEMP_CRITICAL_MAX ||
+            humidity < HUM_CRITICAL_MIN ||
+            humidity > HUM_CRITICAL_MAX
+        )
     ) {
         return "CRITICAL";
     }
 
+    // Check critical CO2 concentration
+    if (
+        co2SensorOK &&
+        co2State == CO2State::CRITICAL
+    ) {
+        return "CRITICAL";
+    }
+
+    // Check sensor availability
+    if (!sensorOK || !co2SensorOK) {
+        return "ERROR";
+    }
+
+    // Check elevated CO2 concentration
+    if (co2State == CO2State::ELEVATED) {
+        return "ELEVATED_CO2";
+    }
+
+    // Check temperature
     if (temperature < TEMP_NORMAL_MIN) {
         return "COLD";
     }
@@ -51,6 +127,7 @@ const char* getClimateStatus() {
         return "WARM";
     }
 
+    // Check humidity
     if (humidity < HUM_NORMAL_MIN) {
         return "DRY";
     }
@@ -61,6 +138,10 @@ const char* getClimateStatus() {
 
     return "NORMAL";
 }
+
+// ==================================================
+// CLIMATE LED INDICATION
+// ==================================================
 
 void updateClimateLED() {
     const char* status = getClimateStatus();

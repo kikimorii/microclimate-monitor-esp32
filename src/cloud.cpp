@@ -17,6 +17,7 @@
 #include "cloud_certificates.h"
 #include "network_manager.h"
 #include "sensor.h"
+#include "scd41.h"
 #include "climate.h"
 #include "events.h"
 #include <esp_timer.h>
@@ -28,6 +29,10 @@
 struct CloudMeasurement {
     float temperature;
     float humidity;
+
+    bool hasCO2;
+    uint16_t co2;
+
     char status[33];
 };
 
@@ -233,6 +238,10 @@ static bool sendMeasurement(
     document["humidity"] = measurement.humidity;
     document["status"] = measurement.status;
 
+    if (measurement.hasCO2) {
+        document["co2"] = measurement.co2;
+    }
+
     String payload;
     serializeJson(document, payload);
 
@@ -320,10 +329,21 @@ static bool sendEvent(const DeviceEvent& event) {
         }
     }
 
-    // Include climate measurements if available
+    // Include SHT41 measurements if available
     if (event.hasMeasurement) {
         document["temperature"] = event.temperature;
         document["humidity"] = event.humidity;
+    }
+
+    // Include SCD41 measurement if available
+    if (event.hasCO2 &&
+        event.co2 >= 1 &&
+        event.co2 <= 40000) {
+        document["co2"] = event.co2;
+    }
+
+    // Include climate status independently
+    if (event.hasStatus) {
         document["status"] = event.status;
     }
 
@@ -498,6 +518,7 @@ void updateCloud() {
         return;
     }
 
+    // Validate SHT41 measurements
     if (
         !sensorOK ||
         !isfinite(temperature) ||
@@ -510,11 +531,23 @@ void updateCloud() {
         return;
     }
 
+    // Prepare measurement snapshot
     CloudMeasurement measurement = {};
 
     measurement.temperature = temperature;
     measurement.humidity = humidity;
 
+    // Validate SCD41 measurement independently
+    measurement.hasCO2 =
+        co2SensorOK &&
+        co2 >= 1 &&
+        co2 <= 40000;
+
+    if (measurement.hasCO2) {
+        measurement.co2 = co2;
+    }
+
+    // Capture current climate status
     snprintf(
         measurement.status,
         sizeof(measurement.status),
@@ -522,6 +555,7 @@ void updateCloud() {
         getClimateStatus()
     );
 
+    // Add measurement to the cloud queue
     if (
         xQueueSend(
             cloudQueue,

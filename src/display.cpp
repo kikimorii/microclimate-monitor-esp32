@@ -7,6 +7,7 @@
 #include "config.h"
 #include "display.h"
 #include "sensor.h"
+#include "scd41.h"
 #include "measurements.h"
 #include "climate.h"
 #include "network_manager.h"
@@ -86,86 +87,19 @@ void drawHeader(const char* title) {
 
 void drawPageIndicator(uint8_t page) {
     for (uint8_t i = 0; i < PAGE_COUNT; i++) {
-        int x = SCREEN_WIDTH - 3 - (PAGE_COUNT - 1 - i) * 6;
+        int x = SCREEN_WIDTH - 3 -
+            (PAGE_COUNT - 1 - i) * 5;
 
         if (i == page) {
             display.fillCircle(
-                x, 57, 2, SSD1306_WHITE
+                x, 58, 2, SSD1306_WHITE
             );
         } else {
             display.drawCircle(
-                x, 57, 2, SSD1306_WHITE
+                x, 58, 1, SSD1306_WHITE
             );
         }
     }
-}
-
-void drawTemperatureIcon(int x, int y) {
-    display.drawRoundRect(
-        x + 2, y,
-        4, 9, 2,
-        SSD1306_WHITE
-    );
-
-    display.fillCircle(
-        x + 4, y + 9,
-        3, SSD1306_WHITE
-    );
-
-    display.drawFastVLine(
-        x + 4, y + 3,
-        6, SSD1306_WHITE
-    );
-}
-
-void drawHumidityIcon(int x, int y) {
-    display.fillTriangle(
-        x + 4, y,
-        x, y + 7,
-        x + 8, y + 7,
-        SSD1306_WHITE
-    );
-
-    display.fillCircle(
-        x + 4, y + 7,
-        4, SSD1306_WHITE
-    );
-}
-
-void drawCardValue(
-    float value,
-    int x,
-    const char* unit
-) {
-    char buffer[16];
-
-    if (sensorOK) {
-        snprintf(
-            buffer,
-            sizeof(buffer),
-            "%.1f",
-            value
-        );
-    } else {
-        snprintf(buffer, sizeof(buffer), "--");
-    }
-
-    // Smaller font for values that do not fit
-    uint8_t textSize =
-        strlen(buffer) <= 4 ? 2 : 1;
-
-    display.setTextSize(textSize);
-
-    display.setCursor(
-        x + 4,
-        textSize == 2 ? 33 : 38
-    );
-
-    display.print(buffer);
-
-    display.setTextSize(1);
-    display.setCursor(x + 53, 39);
-    display.print(unit);
 }
 
 // ==================================================
@@ -209,36 +143,81 @@ void drawDashboard() {
     drawHeader("MICROCLIMATE");
     drawWiFiIndicator();
 
+    char buffer[20];
+
     // Temperature card
     display.drawRoundRect(
-        0, 15, 63, 35, 3,
+        0, 13, 63, 23, 3,
         SSD1306_WHITE
     );
 
-    drawTemperatureIcon(5, 19);
-
     display.setTextSize(1);
-    display.setCursor(20, 20);
+    display.setCursor(5, 16);
     display.print("TEMP");
 
-    drawCardValue(temperature, 0, "C");
+    if (sensorOK) {
+        snprintf(
+            buffer,
+            sizeof(buffer),
+            "%.1f C",
+            temperature
+        );
+    } else {
+        snprintf(buffer, sizeof(buffer), "-- C");
+    }
+
+    display.setCursor(5, 26);
+    display.print(buffer);
 
     // Humidity card
     display.drawRoundRect(
-        65, 15, 63, 35, 3,
+        65, 13, 63, 23, 3,
         SSD1306_WHITE
     );
 
-    drawHumidityIcon(70, 19);
-
-    display.setTextSize(1);
-    display.setCursor(85, 20);
+    display.setCursor(70, 16);
     display.print("HUM");
 
-    drawCardValue(humidity, 65, "%");
+    if (sensorOK) {
+        snprintf(
+            buffer,
+            sizeof(buffer),
+            "%.1f %%",
+            humidity
+        );
+    } else {
+        snprintf(buffer, sizeof(buffer), "-- %%");
+    }
 
-    // Status
-    display.setTextSize(1);
+    display.setCursor(70, 26);
+    display.print(buffer);
+
+    // CO2 card
+    display.drawRoundRect(
+        0, 38, 128, 14, 3,
+        SSD1306_WHITE
+    );
+
+    display.setCursor(5, 42);
+    display.print("CO2");
+
+    if (co2SensorOK) {
+        snprintf(
+            buffer,
+            sizeof(buffer),
+            "%u ppm",
+            static_cast<unsigned int>(co2)
+        );
+    } else {
+        snprintf(buffer, sizeof(buffer), "-- ppm");
+    }
+
+    int valueX = SCREEN_WIDTH - 5 - strlen(buffer) * 6;
+
+    display.setCursor(valueX, 42);
+    display.print(buffer);
+
+    // Climate status
     display.setCursor(2, 55);
     display.print(getClimateStatus());
 }
@@ -251,7 +230,8 @@ void drawStatCard(
     int x,
     const char* label,
     float value,
-    bool hasData
+    bool hasData,
+    uint8_t decimals = 1
 ) {
     constexpr int CARD_WIDTH = 42;
 
@@ -275,7 +255,8 @@ void drawStatCard(
         snprintf(
             buffer,
             sizeof(buffer),
-            "%.1f",
+            "%.*f",
+            static_cast<int>(decimals),
             value
         );
     } else {
@@ -381,6 +362,56 @@ void drawHumidityPage() {
     display.setTextSize(1);
     display.setCursor(2, 55);
     display.print(sensorOK ? "HUM" : "ERROR");
+}
+
+// ==================================================
+// CO2 STATISTICS PAGE
+// ==================================================
+
+void drawCO2Page() {
+    drawHeader("CO2 STATISTICS");
+
+    char buffer[20];
+
+    if (co2SensorOK) {
+        snprintf(
+            buffer,
+            sizeof(buffer),
+            "%u ppm",
+            static_cast<unsigned int>(co2)
+        );
+    } else {
+        snprintf(buffer, sizeof(buffer), "-- ppm");
+    }
+
+    drawCenteredText(buffer, 15, 2);
+
+    bool hasData = co2Stats.count > 0;
+
+    drawStatCard(
+        0, "MIN",
+        co2Stats.minimum,
+        hasData,
+        0
+    );
+
+    drawStatCard(
+        43, "AVG",
+        co2Stats.average(),
+        hasData,
+        0
+    );
+
+    drawStatCard(
+        86, "MAX",
+        co2Stats.maximum,
+        hasData,
+        0
+    );
+
+    display.setTextSize(1);
+    display.setCursor(2, 55);
+    display.print(co2SensorOK ? "CO2" : "ERROR");
 }
 
 // ==================================================
@@ -566,6 +597,174 @@ void drawHistoryPage(GraphType type) {
 }
 
 // ==================================================
+// CO2 HISTORY PAGE
+// ==================================================
+
+void drawCO2HistoryPage() {
+    drawHeader("CO2 HISTORY");
+
+    display.setTextSize(1);
+    display.setCursor(2, 14);
+    display.print("LAST 5 MIN / ppm");
+
+    constexpr int GRAPH_X = 32;
+    constexpr int GRAPH_Y = 24;
+    constexpr int GRAPH_WIDTH = 94;
+    constexpr int GRAPH_HEIGHT = 26;
+
+    constexpr int GRAPH_BOTTOM =
+        GRAPH_Y + GRAPH_HEIGHT;
+
+    uint32_t now = millis();
+
+    uint16_t oldestIndex =
+        (co2HistoryIndex + CO2_HISTORY_SIZE - co2HistoryCount)
+        % CO2_HISTORY_SIZE;
+
+    float minValue = 0.0;
+    float maxValue = 0.0;
+
+    bool hasData = false;
+
+    // Determine the range of visible measurements
+    for (uint16_t i = 0; i < co2HistoryCount; i++) {
+        uint16_t index =
+            (oldestIndex + i) % CO2_HISTORY_SIZE;
+
+        const CO2Measurement& sample = co2History[index];
+
+        if (now - sample.timestamp > HISTORY_DURATION) {
+            continue;
+        }
+
+        float value = sample.co2;
+
+        if (!hasData) {
+            minValue = value;
+            maxValue = value;
+            hasData = true;
+        } else {
+            if (value < minValue) minValue = value;
+            if (value > maxValue) maxValue = value;
+        }
+    }
+
+    if (!hasData) {
+        drawCenteredText("NO DATA", 34, 1);
+        return;
+    }
+
+    // Prevent an excessively small graph scale
+    if (maxValue - minValue < 100.0f) {
+        float center =
+            (minValue + maxValue) / 2.0f;
+
+        minValue = center - 50.0f;
+        maxValue = center + 50.0f;
+    }
+
+    // Prevent negative CO2 scale values
+    if (minValue < 0.0f) {
+        minValue = 0.0f;
+
+        if (maxValue < 100.0f) {
+            maxValue = 100.0f;
+        }
+    }
+
+    // Graph axes
+    display.drawFastVLine(
+        GRAPH_X,
+        GRAPH_Y,
+        GRAPH_HEIGHT + 1,
+        SSD1306_WHITE
+    );
+
+    display.drawFastHLine(
+        GRAPH_X,
+        GRAPH_BOTTOM,
+        GRAPH_WIDTH + 1,
+        SSD1306_WHITE
+    );
+
+    // Scale labels
+    display.setCursor(0, GRAPH_Y);
+    display.print(maxValue, 0);
+
+    display.setCursor(0, GRAPH_BOTTOM - 7);
+    display.print(minValue, 0);
+
+    int previousX = 0;
+    int previousY = 0;
+
+    uint32_t previousTimestamp = 0;
+
+    bool hasPreviousPoint = false;
+
+    // Draw CO2 measurement history
+    for (uint16_t i = 0; i < co2HistoryCount; i++) {
+        uint16_t index =
+            (oldestIndex + i) % CO2_HISTORY_SIZE;
+
+        const CO2Measurement& sample = co2History[index];
+
+        uint32_t age = now - sample.timestamp;
+
+        if (age > HISTORY_DURATION) {
+            continue;
+        }
+
+        int x = GRAPH_X + GRAPH_WIDTH -
+            static_cast<int>(
+                static_cast<float>(age) /
+                HISTORY_DURATION * GRAPH_WIDTH
+            );
+
+        float normalized =
+            (sample.co2 - minValue) /
+            (maxValue - minValue);
+
+        int y = GRAPH_BOTTOM -
+            static_cast<int>(
+                normalized * GRAPH_HEIGHT
+            );
+
+        y = constrain(y, GRAPH_Y, GRAPH_BOTTOM);
+
+        // Do not connect points across long measurement gaps
+        if (
+            hasPreviousPoint &&
+            sample.timestamp - previousTimestamp
+                <= CO2_MEASUREMENT_INTERVAL * 2
+        ) {
+            display.drawLine(
+                previousX, previousY,
+                x, y,
+                SSD1306_WHITE
+            );
+        } else {
+            display.drawPixel(
+                x, y,
+                SSD1306_WHITE
+            );
+        }
+
+        previousX = x;
+        previousY = y;
+        previousTimestamp = sample.timestamp;
+
+        hasPreviousPoint = true;
+    }
+
+    // Time labels
+    display.setCursor(2, 55);
+    display.print("-5m");
+
+    display.setCursor(65, 55);
+    display.print("NOW");
+}
+
+// ==================================================
 // PAGE 6: DEVICE INFORMATION
 // ==================================================
 
@@ -600,9 +799,8 @@ void drawDeviceInfoPage() {
     }
 
     display.setCursor(2, 44);
-    display.print("SAMPLE:");
-    display.print(MEASUREMENT_INTERVAL / 1000);
-    display.print(" SEC");
+    display.print("SCD41:");
+    display.print(co2SensorOK ? "OK" : "ERR");
 
     uint32_t uptime = millis() / 1000;
 
@@ -663,14 +861,22 @@ void updateDisplay() {
             break;
 
         case 3:
-            drawHistoryPage(GraphType::TEMPERATURE);
+            drawCO2Page();
             break;
 
         case 4:
-            drawHistoryPage(GraphType::HUMIDITY);
+            drawHistoryPage(GraphType::TEMPERATURE);
             break;
 
         case 5:
+            drawHistoryPage(GraphType::HUMIDITY);
+            break;
+
+        case 6:
+            drawCO2HistoryPage();
+            break;
+
+        case 7:
             drawDeviceInfoPage();
             break;
     }
@@ -729,7 +935,7 @@ void updateDisplayNotification(uint32_t now) {
 
     static uint32_t lastNetworkRefresh = 0;
     if (displayEnabled && !resetMessageActive &&
-        (currentPage == 0 || currentPage == 5) &&
+        (currentPage == 0 || currentPage == PAGE_COUNT - 1) &&
         now - lastNetworkRefresh >= 500) {
         lastNetworkRefresh = now;
         updateDisplay();
